@@ -840,7 +840,7 @@
         <div class="dyn-link" aria-hidden="true"></div>
         <div class="dyn-row"><span class="dyn-ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M7 15.5h6"/></svg></span><div><b>Pedido organizado</b><small>montado pelo cliente, direto no painel</small></div></div>
       </div>
-        <a class="visit-btn" href="https://www.restaurantegrill.vercel.app" target="_blank" rel="noopener">Abrir cardápio real ↗</a>
+        <a class="visit-btn" href="https://restaurantegrill.vercel.app" target="_blank" rel="noopener">Abrir cardápio real ↗</a>
       </div>
       <div>
         <div class="frame show">
@@ -1301,7 +1301,7 @@
     var fill = player ? player.querySelector('.player-fill') : null;
     if(!player) return;
     var yt = null, frame = null, playing = false, progressTimer = null;
-    var fbTime = 0, fbDur = 0, apiLoading = false;
+    var fbTime = 0, fbDur = 0, apiLoading = false, wantsPlay = false;
     function fmt(s){ s = Math.max(0, Math.floor(s)); var m = Math.floor(s/60), r = s%60; return m + ':' + (r < 10 ? '0' : '') + r; }
     function setState(txt, on){
       playing = !!on;
@@ -1342,7 +1342,14 @@
     });
     function attachApi(){
       if(!frame) return;
-      try{ yt = new YT.Player(frame, { events: { onStateChange: function(e){ handleState(e.data); } } }); }
+      try{ yt = new YT.Player(frame, { events: {
+        onReady: function(){
+          // O celular bloqueia autoplay com som; o vídeo já nasce mudo (permitido)
+          // e o som entra aqui, assim que o player fica pronto, sem outro toque.
+          if(wantsPlay){ try{ yt.unMute(); yt.setVolume(100); yt.playVideo(); }catch(_){} }
+        },
+        onStateChange: function(e){ handleState(e.data); }
+      } }); }
       catch(_){ yt = null; }
     }
     function loadApi(){
@@ -1358,7 +1365,9 @@
     function buildVideo(){
       var slot = document.getElementById('ytSlot');
       frame = document.createElement('iframe');
-      frame.src = 'https://www.youtube-nocookie.com/embed/fZ0HZjZMI98?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1';
+      // mute=1: autoplay mudo é o único que o celular permite sem toque dentro do vídeo.
+      // O som entra pelo onReady da API (unMute + playVideo). iv_load_policy=3 tira anotações.
+      frame.src = 'https://www.youtube-nocookie.com/embed/fZ0HZjZMI98?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1';
       frame.title = 'Vídeo da música do momento, tocando dentro da página';
       frame.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
       frame.setAttribute('allowfullscreen', '');
@@ -1370,18 +1379,24 @@
       slot.appendChild(frame);
       media.classList.add('has-video');
       media.removeAttribute('role'); media.removeAttribute('tabindex');
-      setState('Tocando agora', true);
-      startProgress();
+      // Não afirmar que está tocando: o estado real vem do onStateChange do player.
+      wantsPlay = true;
+      setState('Carregando…', false);
       loadApi();
     }
     function togglePlay(){
       if(!frame){ setState('Carregando…', false); buildVideo(); return; }
       if(playing){
+        wantsPlay = false;
         if(yt && yt.pauseVideo){ yt.pauseVideo(); } else { ytCmd('pauseVideo'); handleState(2); }
       } else {
+        wantsPlay = true;
         if(yt && yt.playVideo){ yt.playVideo(); } else { ytCmd('playVideo'); handleState(1); }
       }
     }
+    // Carrega a API do YouTube junto com a página: no primeiro toque ela já está
+    // pronta para ligar o som, em vez de começar a baixar só depois do clique.
+    loadApi();
     toggle.addEventListener('click', togglePlay);
     media.addEventListener('click', function(){ if(!frame) togglePlay(); });
     media.addEventListener('keydown', function(ev){ if(!frame && (ev.key === 'Enter' || ev.key === ' ')){ ev.preventDefault(); togglePlay(); } });
